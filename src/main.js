@@ -1,5 +1,12 @@
 import './style.css';
 import { MENU_DB } from './data.js';
+import {
+  saveScheme, deleteScheme, listSchemes, loadScheme, renameScheme, updateSchemeNote,
+  saveCurrent, loadCurrent, clearCurrent,
+  exportAllData, importAllData,
+  planToShareUrl, parseShareUrl, clearShareHash,
+  onSyncChange
+} from './storage.js';
 
 const state = {
   mode: "meal",
@@ -23,7 +30,18 @@ const el = {
   exportBox: document.getElementById("exportBox"),
   copyBtn: document.getElementById("copyBtn"),
   warnBox: document.getElementById("warnBox"),
-  regenerateUnselectedBtn: document.getElementById("regenerateUnselectedBtn")
+  regenerateUnselectedBtn: document.getElementById("regenerateUnselectedBtn"),
+  profileToggle: document.getElementById("profileToggle"),
+  profilePanel: document.getElementById("profilePanel"),
+  profileClose: document.getElementById("profileClose"),
+  schemeNameInput: document.getElementById("schemeNameInput"),
+  schemeNoteInput: document.getElementById("schemeNoteInput"),
+  saveSchemeBtn: document.getElementById("saveSchemeBtn"),
+  schemeList: document.getElementById("schemeList"),
+  shareBtn: document.getElementById("shareBtn"),
+  exportDataBtn: document.getElementById("exportDataBtn"),
+  importDataBtn: document.getElementById("importDataBtn"),
+  importFileInput: document.getElementById("importFileInput")
 };
 
 function mulberry32(seed) {
@@ -269,6 +287,10 @@ function setWarn(message) {
   el.warnBox.textContent = message;
 }
 
+function autoSave() {
+  saveCurrent(state, state.plan);
+}
+
 function render() {
   const plan = state.plan;
   el.cards.innerHTML = "";
@@ -277,9 +299,10 @@ function render() {
   if (!plan) {
     const empty = document.createElement("div");
     empty.className = "muted";
-    empty.textContent = "点击左侧“生成”，这里会显示推荐菜单。";
+    empty.textContent = "点击左侧「生成」，这里会显示推荐菜单。";
     el.cards.appendChild(empty);
     el.exportBox.value = "";
+    autoSave();
     return;
   }
 
@@ -295,6 +318,7 @@ function render() {
   }
 
   el.exportBox.value = formatPlanText(plan);
+  autoSave();
 }
 
 function renderDayCard(day) {
@@ -397,6 +421,7 @@ function renderItemRow(it) {
   cb.addEventListener("change", () => {
     it.selected = cb.checked;
     el.exportBox.value = formatPlanText(state.plan);
+    autoSave();
   });
   row.appendChild(cb);
 
@@ -611,6 +636,207 @@ function countDishUniquenessWarnings(plan) {
   return `提示：出现重复菜品（已尽量避免）。例如：${head}`;
 }
 
+function applyStateToUi() {
+  for (const btn of el.modeSeg.querySelectorAll("button[data-mode]")) {
+    btn.classList.toggle("active", btn.dataset.mode === state.mode);
+  }
+  el.people.value = String(state.people);
+  el.appetite.value = state.appetite;
+  el.avoidRepeatLevel.value = state.avoidRepeatLevel;
+  el.mealSelect.value = state.mealType;
+}
+
+function renderSchemeList() {
+  const schemes = listSchemes();
+  el.schemeList.innerHTML = "";
+  if (schemes.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "muted";
+    empty.textContent = "暂无保存方案";
+    el.schemeList.appendChild(empty);
+    return;
+  }
+  for (const s of schemes) {
+    const card = document.createElement("div");
+    card.className = "schemeCard";
+
+    const info = document.createElement("div");
+    info.className = "schemeInfo";
+
+    const nameEl = document.createElement("div");
+    nameEl.className = "schemeName";
+    nameEl.textContent = s.name;
+
+    const meta = document.createElement("div");
+    meta.className = "schemeMeta";
+    const modeLabel = s.mode === "meal" ? `单餐·${s.mealType || "午餐"}` : s.mode === "day" ? "整天" : "整周";
+    const dateStr = new Date(s.updatedAt).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    meta.textContent = `${modeLabel}｜${s.people || 2}人｜${dateStr}`;
+
+    info.appendChild(nameEl);
+    const noteEl = document.createElement("div");
+    if (s.note) {
+      noteEl.className = "schemeNote";
+      noteEl.textContent = s.note;
+      info.appendChild(noteEl);
+    }
+    info.appendChild(meta);
+    card.appendChild(info);
+
+    const actions = document.createElement("div");
+    actions.className = "schemeActions";
+
+    const loadBtn = document.createElement("button");
+    loadBtn.type = "button";
+    loadBtn.className = "primary";
+    loadBtn.textContent = "加载";
+    loadBtn.addEventListener("click", () => {
+      const data = loadScheme(s.name);
+      if (!data) return;
+      Object.assign(state, data.state);
+      state.plan = data.plan || null;
+      applyStateToUi();
+      updateModeUi();
+      render();
+      setWarn(`已加载方案"${s.name}"`);
+    });
+    actions.appendChild(loadBtn);
+
+    const editNoteBtn = document.createElement("button");
+    editNoteBtn.type = "button";
+    editNoteBtn.className = "secondary";
+    editNoteBtn.textContent = "备注";
+    editNoteBtn.addEventListener("click", () => {
+      const existing = noteEl.textContent;
+      const noteRow = card.querySelector(".schemeNoteEditRow");
+      if (noteRow) {
+        noteRow.remove();
+        return;
+      }
+      const row = document.createElement("div");
+      row.className = "schemeNoteEditRow";
+      const input = document.createElement("input");
+      input.type = "text";
+      input.value = existing;
+      input.placeholder = "输入备注…";
+      const okBtn = document.createElement("button");
+      okBtn.type = "button";
+      okBtn.className = "primary";
+      okBtn.textContent = "确定";
+      okBtn.addEventListener("click", () => {
+        updateSchemeNote(s.name, input.value);
+        renderSchemeList();
+      });
+      row.appendChild(input);
+      row.appendChild(okBtn);
+      card.insertBefore(row, actions);
+      input.focus();
+    });
+    actions.appendChild(editNoteBtn);
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "ghost";
+    delBtn.textContent = "删除";
+    delBtn.addEventListener("click", () => {
+      deleteScheme(s.name);
+      renderSchemeList();
+    });
+    actions.appendChild(delBtn);
+
+    card.appendChild(actions);
+    el.schemeList.appendChild(card);
+  }
+}
+
+function toggleProfile(show) {
+  if (show === undefined) {
+    show = el.profilePanel.style.display === "none";
+  }
+  el.profilePanel.style.display = show ? "block" : "none";
+  if (show) renderSchemeList();
+}
+
+function wireProfileEvents() {
+  el.profileToggle.addEventListener("click", () => toggleProfile());
+  el.profileClose.addEventListener("click", () => toggleProfile(false));
+
+  el.saveSchemeBtn.addEventListener("click", () => {
+    const name = el.schemeNameInput.value.trim();
+    if (!name) {
+      setWarn("请输入方案名称。");
+      return;
+    }
+    if (!state.plan) {
+      setWarn("请先生成菜单再保存方案。");
+      return;
+    }
+    const note = el.schemeNoteInput.value.trim();
+    saveScheme(name, state, state.plan, note);
+    el.schemeNameInput.value = "";
+    el.schemeNoteInput.value = "";
+    renderSchemeList();
+    setWarn(`方案"${name}"已保存。`);
+  });
+
+  el.shareBtn.addEventListener("click", async () => {
+    if (!state.plan) {
+      setWarn("请先生成菜单再分享。");
+      return;
+    }
+    const url = planToShareUrl(state.plan, state);
+    if (!url) {
+      setWarn("生成分享链接失败。");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setWarn("分享链接已复制到剪贴板。");
+    } catch {
+      setWarn("复制失败，请手动复制地址栏链接。");
+    }
+  });
+
+  el.exportDataBtn.addEventListener("click", () => {
+    const data = exportAllData();
+    const json = JSON.stringify(data, null, 2);
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `菜单方案_${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setWarn("数据已导出。");
+  });
+
+  el.importDataBtn.addEventListener("click", () => {
+    el.importFileInput.click();
+  });
+
+  el.importFileInput.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(reader.result);
+        const ok = importAllData(data);
+        if (ok) {
+          renderSchemeList();
+          setWarn("数据导入成功。");
+        } else {
+          setWarn("导入失败：数据格式不正确。");
+        }
+      } catch {
+        setWarn("导入失败：文件解析出错。");
+      }
+    };
+    reader.readAsText(file);
+    el.importFileInput.value = "";
+  });
+}
+
 function wireEvents() {
   el.modeSeg.addEventListener("click", (e) => {
     const btn = e.target.closest("button[data-mode]");
@@ -668,14 +894,46 @@ function wireEvents() {
   });
 }
 
+function restoreFromStorage() {
+  const saved = loadCurrent();
+  if (saved) {
+    if (saved.state) {
+      Object.assign(state, saved.state);
+      state.plan = null;
+    }
+    if (saved.plan) {
+      state.plan = saved.plan;
+    }
+  }
+}
+
+function tryRestoreFromShare() {
+  const shared = parseShareUrl();
+  if (shared) {
+    Object.assign(state, shared.state);
+    state.plan = shared.plan;
+    clearShareHash();
+    return true;
+  }
+  return false;
+}
+
 function init() {
-  state.people = Number(el.people.value);
-  state.appetite = el.appetite.value;
-  state.avoidRepeatLevel = el.avoidRepeatLevel.value;
-  state.mealType = el.mealSelect.value;
+  const fromShare = tryRestoreFromShare();
+  if (!fromShare) {
+    restoreFromStorage();
+  }
+  applyStateToUi();
   wireEvents();
+  wireProfileEvents();
   updateModeUi();
   render();
+
+  onSyncChange(() => {
+    if (el.profilePanel.style.display !== "none") {
+      renderSchemeList();
+    }
+  });
 }
 
 init();
