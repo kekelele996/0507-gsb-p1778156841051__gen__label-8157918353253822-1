@@ -8,9 +8,15 @@
   <body>
     <div class="wrap">
       <header>
-        <h1>自动生成菜单</h1>
+        <div class="headerRow">
+          <h1>自动生成菜单</h1>
+          <div class="headerBtns">
+            <button type="button" class="ghost" id="savePlanBtn" disabled>保存方案</button>
+            <button type="button" class="secondary" id="openProfileBtn">个人中心</button>
+          </div>
+        </div>
         <div class="sub">
-          支持按单餐 / 整天 / 整周生成；每顿至少 1 个菜 + 1 份主食 + 1 份汤。可按 1–4 人与大概食量自动调整菜数量，支持手动“换一道”与勾选保留。
+          支持按单餐 / 整天 / 整周生成；每顿至少 1 个菜 + 1 份主食 + 1 份汤。可按 1–4 人与大概食量自动调整菜数量，支持手动“换一道”与勾选保留。方案自动保存到本地，跨标签页同步。
         </div>
       </header>
 
@@ -90,6 +96,48 @@
         </section>
       </div>
     </div>
+    <div class="modalOverlay" id="profileModal" style="display: none;">
+      <div class="modal">
+        <div class="modalHeader">
+          <h2>个人中心</h2>
+          <button type="button" class="ghost" id="closeProfileBtn">×</button>
+        </div>
+        <div class="modalBody">
+          <div class="profileSection">
+            <h3>方案管理</h3>
+            <div class="planActions">
+              <button type="button" class="secondary" id="exportAllBtn">导出全部方案</button>
+              <button type="button" class="ghost" id="importBtn">导入方案</button>
+              <input type="file" id="importFile" accept="application/json" style="display: none;" />
+            </div>
+            <div class="planList" id="planList">
+              <div class="muted">正在加载方案...</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modalOverlay" id="saveModal" style="display: none;">
+      <div class="modal">
+        <div class="modalHeader">
+          <h2 id="saveModalTitle">保存方案</h2>
+          <button type="button" class="ghost" id="closeSaveBtn">×</button>
+        </div>
+        <div class="modalBody">
+          <div class="saveForm">
+            <label for="planNameInput">方案名称</label>
+            <input type="text" id="planNameInput" placeholder="例如：家庭晚餐方案（2人）" />
+            <label for="planDescriptionInput">描述（可选）</label>
+            <textarea id="planDescriptionInput" placeholder="简要描述这个方案的特点..."></textarea>
+            <div class="saveActions" id="saveActions">
+              <button type="button" class="secondary" id="cancelSaveBtn">取消</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
