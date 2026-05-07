@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>自动生成菜单</title>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <h1>自动生成菜单</h1>
+        <div class="sub">
+          支持按单餐 / 整天 / 整周生成；每顿至少 1 个菜 + 1 份主食 + 1 份汤。可按 1–4 人与大概食量自动调整菜数量，支持手动“换一道”与勾选保留。
+        </div>
+      </header>
+
+      <div class="grid">
+        <section class="panel">
+          <h2>生成设置</h2>
+
+          <div class="seg" id="modeSeg">
+            <button type="button" data-mode="meal" class="active">单餐</button>
+            <button type="button" data-mode="day">整天</button>
+            <button type="button" data-mode="week">整周</button>
+          </div>
+
+          <div class="row">
+            <div>
+              <label for="people">人数</label>
+              <select id="people">
+                <option value="1">1 人</option>
+                <option value="2" selected>2 人</option>
+                <option value="3">3 人</option>
+                <option value="4">4 人</option>
+              </select>
+            </div>
+            <div>
+              <label for="appetite">大概食量</label>
+              <select id="appetite">
+                <option value="small">偏少</option>
+                <option value="normal" selected>正常</option>
+                <option value="big">偏多</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="row">
+            <div>
+              <label for="avoidRepeatLevel">去重强度</label>
+              <select id="avoidRepeatLevel">
+                <option value="meal">本餐内不重复</option>
+                <option value="day" selected>一天内不重复</option>
+                <option value="week">一周内不重复（尽量）</option>
+              </select>
+            </div>
+            <div>
+              <label for="mealSelect">单餐类型</label>
+              <select id="mealSelect">
+                <option value="早餐">早餐</option>
+                <option value="午餐" selected>午餐</option>
+                <option value="晚餐">晚餐</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="row one">
+            <div class="btns">
+              <button type="button" class="primary" id="generateBtn">生成</button>
+              <button type="button" class="secondary" id="selectAllBtn">全选当前推荐</button>
+              <button type="button" class="ghost" id="clearSelectionBtn">清空选择</button>
+            </div>
+          </div>
+
+          <div class="row one" style="margin-top: 8px">
+            <div>
+              <label for="exportBox">导出文本</label>
+              <textarea id="exportBox" placeholder="生成后会自动更新，便于复制到备忘录/微信/Notion…"></textarea>
+              <div class="btns">
+                <button type="button" class="secondary" id="copyBtn">复制文本</button>
+                <button type="button" class="ghost" id="regenerateUnselectedBtn">只重生成未勾选</button>
+              </div>
+              <div class="warn" id="warnBox" style="display: none"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel result">
+          <h2>推荐结果</h2>
+          <div class="cards" id="cards"></div>
+        </section>
+      </div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
