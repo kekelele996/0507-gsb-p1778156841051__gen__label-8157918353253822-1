@@ -1,5 +1,6 @@
 import './style.css';
 import { MENU_DB } from './data.js';
+import { storage } from './storage.js';
 
 const state = {
   mode: "meal",
@@ -7,7 +8,8 @@ const state = {
   appetite: "normal",
   avoidRepeatLevel: "day",
   mealType: "午餐",
-  plan: null
+  plan: null,
+  currentSavedPlanId: null
 };
 
 const el = {
@@ -23,7 +25,21 @@ const el = {
   exportBox: document.getElementById("exportBox"),
   copyBtn: document.getElementById("copyBtn"),
   warnBox: document.getElementById("warnBox"),
-  regenerateUnselectedBtn: document.getElementById("regenerateUnselectedBtn")
+  regenerateUnselectedBtn: document.getElementById("regenerateUnselectedBtn"),
+  savePlanBtn: document.getElementById("savePlanBtn"),
+  openProfileBtn: document.getElementById("openProfileBtn"),
+  profileModal: document.getElementById("profileModal"),
+  closeProfileBtn: document.getElementById("closeProfileBtn"),
+  planList: document.getElementById("planList"),
+  exportAllBtn: document.getElementById("exportAllBtn"),
+  importBtn: document.getElementById("importBtn"),
+  importFile: document.getElementById("importFile"),
+  saveModal: document.getElementById("saveModal"),
+  closeSaveBtn: document.getElementById("closeSaveBtn"),
+  planNameInput: document.getElementById("planNameInput"),
+  planDescriptionInput: document.getElementById("planDescriptionInput"),
+  cancelSaveBtn: document.getElementById("cancelSaveBtn"),
+  confirmSaveBtn: document.getElementById("confirmSaveBtn")
 };
 
 function mulberry32(seed) {
@@ -585,6 +601,318 @@ function updateModeUi() {
   el.mealSelect.disabled = state.mode !== "meal";
   el.avoidRepeatLevel.disabled = state.mode === "week";
   el.regenerateUnselectedBtn.disabled = !state.plan;
+  el.savePlanBtn.disabled = !state.plan;
+}
+
+function formatDate(timestamp) {
+  const d = new Date(timestamp);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function planTypeLabel(type) {
+  if (type === "meal") return "单餐";
+  if (type === "day") return "整天";
+  if (type === "week") return "整周";
+  return type;
+}
+
+function openModal(modal) {
+  modal.style.display = "flex";
+}
+
+function closeModal(modal) {
+  modal.style.display = "none";
+}
+
+async function refreshPlanList() {
+  if (!el.planList) return;
+  el.planList.innerHTML = '<div class="muted">正在加载方案...</div>';
+
+  try {
+    const plans = await storage.getAllPlans();
+    if (!plans || plans.length === 0) {
+      el.planList.innerHTML =
+        '<div class="emptyState">暂无保存的方案。生成菜单后点击“保存方案”即可保存。</div>';
+      return;
+    }
+
+    el.planList.innerHTML = "";
+    for (const p of plans) {
+      el.planList.appendChild(renderPlanCard(p));
+    }
+  } catch (e) {
+    console.error("Failed to load plans:", e);
+    el.planList.innerHTML = '<div class="warn">加载方案失败，请刷新页面重试。</div>';
+  }
+}
+
+function renderPlanCard(plan) {
+  const card = document.createElement("div");
+  card.className = "planCard";
+
+  const head = document.createElement("div");
+  head.className = "planCardHead";
+  const name = document.createElement("div");
+  name.className = "planCardName";
+  name.textContent = plan.name || "未命名方案";
+  head.appendChild(name);
+  card.appendChild(head);
+
+  const meta = document.createElement("div");
+  meta.className = "planCardMeta";
+
+  const typeBadge = document.createElement("span");
+  typeBadge.className = "badge";
+  typeBadge.textContent = planTypeLabel(plan.planData?.type || "unknown");
+  meta.appendChild(typeBadge);
+
+  if (plan.settings) {
+    const settings = plan.settings;
+    const peopleBadge = document.createElement("span");
+    peopleBadge.className = "badge";
+    peopleBadge.textContent = `${settings.people}人`;
+    meta.appendChild(peopleBadge);
+
+    const appetiteBadge = document.createElement("span");
+    appetiteBadge.className = "badge";
+    appetiteBadge.textContent =
+      settings.appetite === "small" ? "食量偏少" : settings.appetite === "big" ? "食量偏多" : "食量正常";
+    meta.appendChild(appetiteBadge);
+  }
+
+  const timeBadge = document.createElement("span");
+  timeBadge.className = "badge";
+  timeBadge.textContent = `更新于 ${formatDate(plan.updatedAt || plan.createdAt)}`;
+  meta.appendChild(timeBadge);
+  card.appendChild(meta);
+
+  if (plan.description) {
+    const desc = document.createElement("div");
+    desc.className = "planCardDesc";
+    desc.textContent = plan.description;
+    card.appendChild(desc);
+  }
+
+  const actions = document.createElement("div");
+  actions.className = "planCardActions";
+
+  const loadBtn = document.createElement("button");
+  loadBtn.type = "button";
+  loadBtn.className = "primary";
+  loadBtn.textContent = "加载方案";
+  loadBtn.addEventListener("click", async () => {
+    await loadPlanToState(plan);
+    closeModal(el.profileModal);
+  });
+  actions.appendChild(loadBtn);
+
+  const exportBtn = document.createElement("button");
+  exportBtn.type = "button";
+  exportBtn.className = "secondary";
+  exportBtn.textContent = "导出本方案";
+  exportBtn.addEventListener("click", () => exportSinglePlan(plan));
+  actions.appendChild(exportBtn);
+
+  const deleteBtn = document.createElement("button");
+  deleteBtn.type = "button";
+  deleteBtn.className = "ghost";
+  deleteBtn.textContent = "删除";
+  deleteBtn.addEventListener("click", async () => {
+    if (confirm(`确定删除方案「${plan.name || "未命名方案"}」吗？此操作不可撤销。`)) {
+      await storage.deletePlan(plan.id);
+      await refreshPlanList();
+      setWarn("方案已删除。");
+      setTimeout(() => setWarn(""), 1500);
+    }
+  });
+  actions.appendChild(deleteBtn);
+
+  card.appendChild(actions);
+  return card;
+}
+
+async function loadPlanToState(savedPlan) {
+  if (!savedPlan || !savedPlan.planData) {
+    setWarn("方案数据不完整，无法加载。");
+    return;
+  }
+
+  if (savedPlan.settings) {
+    const s = savedPlan.settings;
+    state.mode = s.mode || state.mode;
+    state.people = s.people ?? state.people;
+    state.appetite = s.appetite || state.appetite;
+    state.avoidRepeatLevel = s.avoidRepeatLevel || state.avoidRepeatLevel;
+    state.mealType = s.mealType || state.mealType;
+    el.people.value = String(state.people);
+    el.appetite.value = state.appetite;
+    el.avoidRepeatLevel.value = state.avoidRepeatLevel;
+    el.mealSelect.value = state.mealType;
+  }
+
+  state.plan = savedPlan.planData;
+  state.currentSavedPlanId = savedPlan.id;
+  updateModeUi();
+  render();
+  setWarn(`已加载方案：${savedPlan.name || "未命名方案"}`);
+  setTimeout(() => setWarn(""), 2000);
+}
+
+function openSaveModal() {
+  if (!state.plan) {
+    setWarn("请先生成菜单后再保存。");
+    return;
+  }
+
+  const saveActions = document.getElementById("saveActions");
+  const saveModalTitle = document.getElementById("saveModalTitle");
+
+  el.planNameInput.value = "";
+  el.planDescriptionInput.value = "";
+
+  const typeLabel = planTypeLabel(state.plan.type);
+  const defaultName = `${typeLabel}方案 · ${state.people}人 · ${formatDate(Date.now())}`;
+  el.planNameInput.value = defaultName;
+
+  const existingButtons = saveActions.querySelectorAll("button:not(#cancelSaveBtn)");
+  existingButtons.forEach((btn) => btn.remove());
+
+  if (state.currentSavedPlanId) {
+    saveModalTitle.textContent = "保存方案";
+    const updateBtn = document.createElement("button");
+    updateBtn.type = "button";
+    updateBtn.className = "primary";
+    updateBtn.textContent = "更新原方案";
+    updateBtn.addEventListener("click", () => saveCurrentPlan(false));
+    saveActions.appendChild(updateBtn);
+
+    const saveAsBtn = document.createElement("button");
+    saveAsBtn.type = "button";
+    saveAsBtn.className = "secondary";
+    saveAsBtn.textContent = "另存为新方案";
+    saveAsBtn.addEventListener("click", () => saveCurrentPlan(true));
+    saveActions.appendChild(saveAsBtn);
+  } else {
+    saveModalTitle.textContent = "保存方案";
+    const saveBtn = document.createElement("button");
+    saveBtn.type = "button";
+    saveBtn.className = "primary";
+    saveBtn.textContent = "保存为新方案";
+    saveBtn.addEventListener("click", () => saveCurrentPlan(true));
+    saveActions.appendChild(saveBtn);
+  }
+
+  openModal(el.saveModal);
+  el.planNameInput.focus();
+  el.planNameInput.select();
+}
+
+async function saveCurrentPlan(asNew) {
+  const name = el.planNameInput.value.trim();
+  if (!name) {
+    setWarn("请输入方案名称。");
+    return;
+  }
+
+  const planToSave = {
+    id: asNew ? null : state.currentSavedPlanId,
+    name,
+    description: el.planDescriptionInput.value.trim() || "",
+    settings: currentSettings(),
+    planData: JSON.parse(JSON.stringify(state.plan))
+  };
+
+  try {
+    const saved = await storage.savePlan(planToSave);
+    state.currentSavedPlanId = saved.id;
+    closeModal(el.saveModal);
+    if (asNew) {
+      setWarn(`已另存为新方案：${saved.name}`);
+    } else {
+      setWarn(`已更新方案：${saved.name}`);
+    }
+    setTimeout(() => setWarn(""), 2000);
+  } catch (e) {
+    console.error("Save failed:", e);
+    setWarn("保存失败，请重试。");
+  }
+}
+
+async function exportAllPlans() {
+  try {
+    const json = await storage.exportAllPlans();
+    downloadJson(json, `menu-plans-${Date.now()}.json`);
+    setWarn("已导出全部方案。");
+    setTimeout(() => setWarn(""), 1500);
+  } catch (e) {
+    console.error("Export failed:", e);
+    setWarn("导出失败。");
+  }
+}
+
+function exportSinglePlan(plan) {
+  const data = {
+    version: 1,
+    exportedAt: Date.now(),
+    plans: [plan]
+  };
+  const json = JSON.stringify(data, null, 2);
+  const safeName = (plan.name || "menu-plan").replace(/[\\/:*?"<>|]/g, "_");
+  downloadJson(json, `${safeName}-${Date.now()}.json`);
+}
+
+function downloadJson(content, filename) {
+  const blob = new Blob([content], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function triggerImport() {
+  el.importFile.click();
+}
+
+async function handleImportFile(e) {
+  const file = e.target.files?.[0];
+  if (!file) return;
+
+  try {
+    const text = await file.text();
+    const count = await storage.importPlans(text);
+    await refreshPlanList();
+    setWarn(`成功导入 ${count} 个方案。`);
+    setTimeout(() => setWarn(""), 2000);
+  } catch (err) {
+    console.error("Import failed:", err);
+    setWarn("导入失败：文件格式不正确或已损坏。");
+  } finally {
+    el.importFile.value = "";
+  }
+}
+
+function loadSavedSettings() {
+  const saved = storage.loadSettings();
+  if (!saved) return;
+  state.mode = saved.mode || state.mode;
+  state.people = saved.people ?? state.people;
+  state.appetite = saved.appetite || state.appetite;
+  state.avoidRepeatLevel = saved.avoidRepeatLevel || state.avoidRepeatLevel;
+  state.mealType = saved.mealType || state.mealType;
+
+  el.people.value = String(state.people);
+  el.appetite.value = state.appetite;
+  el.avoidRepeatLevel.value = state.avoidRepeatLevel;
+  el.mealSelect.value = state.mealType;
+
+  for (const btn of el.modeSeg.querySelectorAll("button[data-mode]")) {
+    btn.classList.toggle("active", btn.dataset.mode === state.mode);
+  }
 }
 
 function countDishUniquenessWarnings(plan) {
@@ -611,32 +939,41 @@ function countDishUniquenessWarnings(plan) {
   return `提示：出现重复菜品（已尽量避免）。例如：${head}`;
 }
 
+function autoSaveSettings() {
+  storage.saveSettings(currentSettings());
+}
+
 function wireEvents() {
   el.modeSeg.addEventListener("click", (e) => {
     const btn = e.target.closest("button[data-mode]");
     if (!btn) return;
     state.mode = btn.dataset.mode;
     updateModeUi();
+    autoSaveSettings();
     render();
   });
 
   el.people.addEventListener("change", () => {
     state.people = Number(el.people.value);
+    autoSaveSettings();
     render();
   });
 
   el.appetite.addEventListener("change", () => {
     state.appetite = el.appetite.value;
+    autoSaveSettings();
     render();
   });
 
   el.avoidRepeatLevel.addEventListener("change", () => {
     state.avoidRepeatLevel = el.avoidRepeatLevel.value;
+    autoSaveSettings();
     render();
   });
 
   el.mealSelect.addEventListener("change", () => {
     state.mealType = el.mealSelect.value;
+    autoSaveSettings();
     render();
   });
 
@@ -666,13 +1003,63 @@ function wireEvents() {
     regenerateOnlyUnselected();
     setWarn(countDishUniquenessWarnings(state.plan) ?? "");
   });
+
+  el.savePlanBtn.addEventListener("click", openSaveModal);
+
+  el.openProfileBtn.addEventListener("click", async () => {
+    openModal(el.profileModal);
+    await refreshPlanList();
+  });
+
+  el.closeProfileBtn.addEventListener("click", () => closeModal(el.profileModal));
+  el.profileModal.addEventListener("click", (e) => {
+    if (e.target === el.profileModal) closeModal(el.profileModal);
+  });
+
+  el.closeSaveBtn.addEventListener("click", () => closeModal(el.saveModal));
+  el.cancelSaveBtn.addEventListener("click", () => closeModal(el.saveModal));
+  el.saveModal.addEventListener("click", (e) => {
+    if (e.target === el.saveModal) closeModal(el.saveModal);
+  });
+  el.planNameInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      saveCurrentPlan(!state.currentSavedPlanId);
+    }
+  });
+
+  el.exportAllBtn.addEventListener("click", exportAllPlans);
+  el.importBtn.addEventListener("click", triggerImport);
+  el.importFile.addEventListener("change", handleImportFile);
+
+  storage.addListener((msg) => {
+    if (msg.type === "planSaved" || msg.type === "planDeleted" || msg.type === "plansImported") {
+      if (el.profileModal.style.display === "flex") {
+        refreshPlanList();
+      }
+    }
+    if (msg.type === "settingsChanged") {
+      if (!document.hasFocus()) {
+        const s = msg.payload.settings;
+        if (s) {
+          state.mode = s.mode || state.mode;
+          state.people = s.people ?? state.people;
+          state.appetite = s.appetite || state.appetite;
+          state.avoidRepeatLevel = s.avoidRepeatLevel || state.avoidRepeatLevel;
+          state.mealType = s.mealType || state.mealType;
+          el.people.value = String(state.people);
+          el.appetite.value = state.appetite;
+          el.avoidRepeatLevel.value = state.avoidRepeatLevel;
+          el.mealSelect.value = state.mealType;
+          updateModeUi();
+          render();
+        }
+      }
+    }
+  });
 }
 
-function init() {
-  state.people = Number(el.people.value);
-  state.appetite = el.appetite.value;
-  state.avoidRepeatLevel = el.avoidRepeatLevel.value;
-  state.mealType = el.mealSelect.value;
+async function init() {
+  loadSavedSettings();
   wireEvents();
   updateModeUi();
   render();
