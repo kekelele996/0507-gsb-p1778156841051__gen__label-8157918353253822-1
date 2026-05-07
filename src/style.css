@@ -34,9 +34,16 @@ a {
 
 header {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: 1fr auto;
   gap: 10px;
   margin-bottom: 16px;
+  align-items: baseline;
+}
+
+.headerRight {
+  display: flex;
+  gap: 8px;
+  align-items: center;
 }
 
 h1 {
@@ -310,4 +317,165 @@ input[type="checkbox"] {
   width: 16px;
   height: 16px;
   accent-color: var(--accent);
+}
+
+.profilePanel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  backdrop-filter: blur(10px);
+  margin-bottom: 16px;
+}
+
+.profileInner {
+  padding: 14px;
+}
+
+.profileHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.profileHead h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.profileHead button {
+  font-size: 16px;
+  padding: 4px 8px;
+}
+
+.profileSection {
+  margin-bottom: 14px;
+}
+
+.profileSection h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 500;
+  letter-spacing: 0.2px;
+}
+
+.saveRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.saveRow input {
+  flex: 1;
+}
+
+.saveRow button {
+  white-space: nowrap;
+}
+
+.schemeList {
+  display: grid;
+  gap: 8px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.schemeCard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.12);
+}
+
+.schemeInfo {
+  flex: 1;
+  min-width: 0;
+}
+
+.schemeName {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.schemeNote {
+  font-size: 12px;
+  color: var(--accent2);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.schemeNoteEditRow {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 0 0;
+  width: 100%;
+  flex-basis: 100%;
+}
+
+.schemeNoteEditRow input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border);
+  background: rgba(0, 0, 0, 0.18);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 6px 8px;
+  outline: none;
+  font-size: 12px;
+}
+
+.schemeNoteEditRow button {
+  white-space: nowrap;
+  border: 1px solid rgba(125, 211, 252, 0.7);
+  background: rgba(125, 211, 252, 0.18);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 6px 10px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.schemeMeta {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.schemeActions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.schemeActions button {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  cursor: pointer;
+  color: var(--text);
+  font-size: 12px;
+  background: rgba(0, 0, 0, 0.16);
+}
+
+.schemeActions button.primary {
+  border-color: rgba(125, 211, 252, 0.7);
+  background: rgba(125, 211, 252, 0.18);
+}
+
+.schemeActions button.ghost {
+  background: transparent;
+  border-color: rgba(253, 164, 175, 0.5);
+  color: var(--danger);
 }

@@ -9,10 +9,50 @@
     <div class="wrap">
       <header>
         <h1>自动生成菜单</h1>
+        <div class="headerRight">
+          <button type="button" class="ghost" id="profileToggle">个人中心</button>
+        </div>
         <div class="sub">
-          支持按单餐 / 整天 / 整周生成；每顿至少 1 个菜 + 1 份主食 + 1 份汤。可按 1–4 人与大概食量自动调整菜数量，支持手动“换一道”与勾选保留。
+          支持按单餐 / 整天 / 整周生成；每顿至少 1 个菜 + 1 份主食 + 1 份汤。可按 1–4 人与大概食量自动调整菜数量，支持手动"换一道"与勾选保留。
         </div>
       </header>
+
+      <div class="profilePanel" id="profilePanel" style="display:none">
+        <div class="profileInner">
+          <div class="profileHead">
+            <h2>个人中心</h2>
+            <button type="button" class="ghost" id="profileClose">✕</button>
+          </div>
+
+          <div class="profileSection">
+            <h3>保存当前方案</h3>
+            <div class="row one">
+              <div class="saveRow">
+                <input type="text" id="schemeNameInput" placeholder="输入方案名称…" />
+                <button type="button" class="primary" id="saveSchemeBtn">保存</button>
+              </div>
+              <input type="text" id="schemeNoteInput" placeholder="备注（可选）" />
+            </div>
+          </div>
+
+          <div class="profileSection">
+            <h3>已保存方案</h3>
+            <div class="schemeList" id="schemeList">
+              <div class="muted">暂无保存方案</div>
+            </div>
+          </div>
+
+          <div class="profileSection">
+            <h3>数据同步</h3>
+            <div class="btns">
+              <button type="button" class="secondary" id="shareBtn">生成分享链接</button>
+              <button type="button" class="secondary" id="exportDataBtn">导出全部数据</button>
+              <button type="button" class="ghost" id="importDataBtn">导入数据</button>
+              <input type="file" id="importFileInput" accept=".json" style="display:none" />
+            </div>
+          </div>
+        </div>
+      </div>
 
       <div class="grid">
         <section class="panel">
